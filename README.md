@@ -32,13 +32,7 @@
 • Поддержка загрузки и перетаскивания (Drag & Drop) аудиофайлов MP3, WAV, OGG, M4A, WEBM.
 • Использует библиотеку @huggingface/transformers (Xenova/whisper-tiny) с кэшированием модели в браузере — расшифровка работает локально на устройстве пользователя без отправки файлов на сторонние серверы.
 
-🚀 Запуск на GitHub Pages
-
-1. Создайте новый репозиторий на GitHub (например, voice-notepad-whisper).
-2. Загрузите в корень репозитория файлы index.html и README.md.
-3. Перейдите в Settings → Pages.
-4. В разделе Build and deployment → Source выберите Deploy from a branch, укажите ветку main и папку / (root), затем нажмите Save.
-5. Через 1–2 минуты приложение откроется по адресу https://<ваш-логин>.github.io/voice-notepad-whisper/.
+🚀 Запуск на GitHub Pages https://itentik.github.io/voxpad/
 
 🌐 Требования к браузеру
 
