@@ -1,0 +1,2503 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Голосовой блокнот, диктофон и Whisper</title>
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-surface: rgba(17, 24, 39, 0.76);
+      --bg-elevated: rgba(30, 41, 59, 0.7);
+      --border-glass: rgba(148, 163, 184, 0.15);
+      --border-strong: rgba(148, 163, 184, 0.28);
+
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+
+      --accent-rec: #ef4444;
+      --accent-rec-glow: rgba(239, 68, 68, 0.42);
+      --accent-blue: #3b82f6;
+      --accent-blue-hover: #2563eb;
+      --accent-green: #10b981;
+      --accent-green-hover: #059669;
+      --accent-amber: #f59e0b;
+      --accent-purple: #8b5cf6;
+
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --shadow-glass: 0 20px 45px -15px rgba(0, 0, 0, 0.65);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background-color: var(--bg-base);
+      background-image:
+        radial-gradient(circle at 12% 10%, rgba(59, 130, 246, 0.14), transparent 38%),
+        radial-gradient(circle at 88% 90%, rgba(139, 92, 246, 0.12), transparent 40%);
+      color: var(--text-main);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px;
+      line-height: 1.5;
+    }
+
+    .app-container {
+      width: 100%;
+      max-width: 1040px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      flex: 1;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--bg-surface);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-glass);
+      border-radius: var(--radius-lg);
+      padding: 14px 20px;
+      box-shadow: var(--shadow-glass);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, rgba(239, 68, 68, 0.25), rgba(59, 130, 246, 0.25));
+      border: 1px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+    }
+
+    .brand h1 {
+      font-size: 1.05rem;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn-dict-open {
+      background: rgba(139, 92, 246, 0.18);
+      border: 1px solid rgba(139, 92, 246, 0.42);
+      color: #ddd6fe;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+    }
+    .btn-dict-open:hover {
+      background: rgba(139, 92, 246, 0.3);
+      color: #fff;
+    }
+
+    .dict-badge {
+      background: var(--accent-purple);
+      color: #fff;
+      font-size: 0.72rem;
+      padding: 1px 6px;
+      border-radius: 99px;
+      font-weight: 700;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border-glass);
+      color: var(--text-muted);
+      transition: all 0.25s ease;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-dim);
+    }
+
+    .status-pill.recording {
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.14);
+    }
+    .status-pill.recording .status-dot {
+      background: var(--accent-rec);
+      box-shadow: 0 0 10px var(--accent-rec);
+      animation: blink 1.1s infinite;
+    }
+
+    .status-pill.paused {
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+      background: rgba(245, 158, 11, 0.14);
+    }
+    .status-pill.paused .status-dot {
+      background: var(--accent-amber);
+    }
+
+    .status-pill.processing {
+      border-color: rgba(139, 92, 246, 0.5);
+      color: #ddd6fe;
+      background: rgba(139, 92, 246, 0.18);
+    }
+    .status-pill.processing .status-dot {
+      background: var(--accent-purple);
+      animation: blink 0.8s infinite;
+    }
+
+    .status-pill.error {
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fecaca;
+      background: rgba(127, 29, 29, 0.38);
+    }
+    .status-pill.error .status-dot {
+      background: var(--accent-rec);
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    .alert-banner {
+      display: none;
+      background: rgba(127, 29, 29, 0.38);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      font-size: 0.88rem;
+      line-height: 1.45;
+    }
+    .alert-banner.visible {
+      display: block;
+    }
+
+    /* Workspace */
+    .workspace {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 16px;
+      flex: 1;
+    }
+
+    @media (max-width: 860px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--bg-surface);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-glass);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-glass);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Block 1: Recorder & Oscilloscope */
+    .lang-switcher {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: rgba(15, 23, 42, 0.78);
+      padding: 4px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-glass);
+    }
+
+    .lang-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 8px 10px;
+      border-radius: 7px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .lang-btn.active {
+      background: var(--accent-blue);
+      color: #fff;
+      box-shadow: 0 2px 10px rgba(59, 130, 246, 0.35);
+    }
+
+    .visualizer-box {
+      position: relative;
+      background: rgba(9, 13, 22, 0.88);
+      border: 1px solid var(--border-glass);
+      border-radius: var(--radius-md);
+      height: 108px;
+      overflow: hidden;
+    }
+
+    canvas#oscilloscope {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .timer-overlay {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+    }
+
+    .timer-display {
+      font-variant-numeric: tabular-nums;
+      font-size: 1.12rem;
+      font-weight: 700;
+      color: var(--text-main);
+      background: rgba(15, 23, 42, 0.78);
+      padding: 2px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border-glass);
+    }
+
+    .level-meter-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.78);
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border-glass);
+    }
+
+    .level-bar-bg {
+      width: 54px;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .level-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent-green), var(--accent-amber), var(--accent-rec));
+      transition: width 0.06s linear;
+    }
+
+    /* Controls Hub */
+    .controls-hub {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 4px 0;
+    }
+
+    .btn-record-main {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      border: 3px solid rgba(255, 255, 255, 0.16);
+      background: var(--accent-rec);
+      color: #fff;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      box-shadow: 0 8px 25px var(--accent-rec-glow);
+      transition: transform 0.18s ease, background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .btn-record-main:hover {
+      transform: scale(1.04);
+    }
+    .btn-record-main:active {
+      transform: scale(0.96);
+    }
+    .btn-record-main.is-recording {
+      animation: pulse-glow 1.6s infinite;
+    }
+    .btn-record-main.is-paused {
+      background: var(--accent-blue);
+      box-shadow: 0 8px 25px rgba(59, 130, 246, 0.45);
+      animation: none;
+    }
+
+    @keyframes pulse-glow {
+      0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65); }
+      70% { box-shadow: 0 0 0 18px rgba(239, 68, 68, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+    }
+
+    .sub-controls {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .btn-secondary {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: rgba(51, 65, 85, 0.88);
+    }
+    .btn-secondary:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .btn-stop {
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+    }
+
+    /* Toggles */
+    .toggle-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      background: rgba(15, 23, 42, 0.62);
+      border: 1px solid var(--border-glass);
+      border-radius: var(--radius-sm);
+      font-size: 0.84rem;
+    }
+
+    .toggle-label {
+      display: flex;
+      flex-direction: column;
+    }
+    .toggle-label span {
+      font-weight: 600;
+      color: var(--text-main);
+    }
+    .toggle-label small {
+      color: var(--text-dim);
+      font-size: 0.74rem;
+    }
+
+    .switch {
+      position: relative;
+      width: 42px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background-color: #334155;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: 0.25s;
+    }
+    .slider:before {
+      content: "";
+      position: absolute;
+      height: 16px;
+      width: 16px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      border-radius: 50%;
+      transition: 0.25s;
+    }
+    input:checked + .slider {
+      background-color: var(--accent-blue);
+    }
+    input:checked + .slider:before {
+      transform: translateX(20px);
+    }
+
+    /* Whisper File Upload Box */
+    .whisper-box {
+      padding: 12px;
+      background: rgba(59, 130, 246, 0.08);
+      border: 1px dashed rgba(59, 130, 246, 0.42);
+      border-radius: var(--radius-md);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .whisper-box.dragover {
+      border-color: var(--accent-green);
+      background: rgba(16, 185, 129, 0.14);
+    }
+    .whisper-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.83rem;
+      font-weight: 600;
+      color: #93c5fd;
+    }
+    .btn-upload-audio {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid rgba(59, 130, 246, 0.45);
+      background: rgba(30, 41, 59, 0.85);
+      color: var(--text-main);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+    }
+    .btn-upload-audio:hover:not(:disabled) {
+      background: var(--accent-blue);
+      color: #fff;
+    }
+    .btn-upload-audio:disabled {
+      opacity: 0.5;
+      cursor: wait;
+    }
+
+    .whisper-progress-wrap {
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+    .whisper-progress-wrap.visible {
+      display: flex;
+    }
+    .whisper-bar-bg {
+      width: 100%;
+      height: 6px;
+      background: rgba(15, 23, 42, 0.85);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .whisper-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent-blue), var(--accent-purple));
+      transition: width 0.2s ease;
+    }
+
+    /* Audio Player Card */
+    .audio-playback-box {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px;
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid rgba(16, 185, 129, 0.32);
+      border-radius: var(--radius-md);
+    }
+    .audio-playback-box.visible {
+      display: flex;
+    }
+    .audio-playback-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.82rem;
+      color: #6ee7b7;
+      font-weight: 600;
+    }
+    audio#audioPlayer {
+      width: 100%;
+      height: 36px;
+      border-radius: 8px;
+    }
+    .btn-download-audio {
+      background: var(--accent-green);
+      color: #042f2e;
+      border: none;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.2s;
+    }
+    .btn-download-audio:hover {
+      background: var(--accent-green-hover);
+      color: #fff;
+    }
+
+    /* Block 2: Editor */
+    .editor-panel {
+      display: flex;
+      flex-direction: column;
+      min-height: 480px;
+    }
+
+    .quick-punct-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .punct-btn {
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid var(--border-glass);
+      color: var(--text-main);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      user-select: none;
+    }
+    .punct-btn:hover {
+      background: rgba(59, 130, 246, 0.22);
+      border-color: rgba(59, 130, 246, 0.5);
+    }
+    .punct-btn.del-word {
+      margin-left: auto;
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.25);
+    }
+
+    .editor-wrapper {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .interim-bar {
+      min-height: 36px;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px dashed var(--border-strong);
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      font-style: italic;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .interim-bar.active {
+      border-color: rgba(59, 130, 246, 0.55);
+      color: #93c5fd;
+    }
+    .interim-tag {
+      font-style: normal;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(59, 130, 246, 0.18);
+      color: #60a5fa;
+      flex-shrink: 0;
+    }
+
+    /* Uncertain / Doubtful Phrases Review Bar */
+    .review-bar {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+    .review-bar.visible {
+      display: flex;
+    }
+    .review-bar-title {
+      font-size: 0.78rem;
+      color: #fcd34d;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .review-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .doubt-chip {
+      background: rgba(245, 158, 11, 0.2);
+      border: 1px dashed rgba(245, 158, 11, 0.65);
+      color: #fef3c7;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+    }
+    .doubt-chip:hover {
+      background: rgba(245, 158, 11, 0.38);
+      transform: translateY(-1px);
+    }
+
+    textarea#noteEditor {
+      width: 100%;
+      flex: 1;
+      min-height: 260px;
+      resize: vertical;
+      background: rgba(9, 13, 22, 0.75);
+      border: 1px solid var(--border-glass);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 1.05rem;
+      line-height: 1.65;
+      outline: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    textarea#noteEditor:focus {
+      border-color: var(--accent-blue);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18);
+    }
+
+    /* Footer */
+    .editor-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 4px;
+    }
+
+    .stats-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+    .stats-group strong {
+      color: var(--text-main);
+    }
+    .saved-badge {
+      font-size: 0.78rem;
+      color: var(--accent-green);
+    }
+
+    .export-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .btn-action {
+      padding: 9px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-glass);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+    }
+    .btn-copy {
+      background: var(--accent-blue);
+      color: #fff;
+      border-color: transparent;
+    }
+    .btn-copy:hover {
+      background: var(--accent-blue-hover);
+    }
+    .btn-txt {
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+    .btn-txt:hover {
+      background: rgba(16, 185, 129, 0.28);
+    }
+    .btn-clear {
+      background: rgba(239, 68, 68, 0.12);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.3);
+    }
+    .btn-clear:hover {
+      background: rgba(239, 68, 68, 0.24);
+    }
+
+    /* Modal: Custom Dictionary & Training */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1000;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 560px;
+      max-height: 88dvh;
+      background: #0f172a;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.75);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow: hidden;
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .modal-header h2 {
+      font-size: 1.08rem;
+      font-weight: 700;
+    }
+    .btn-close-modal {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 1.3rem;
+      cursor: pointer;
+      padding: 4px 8px;
+    }
+
+    .dict-hint {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      background: rgba(30, 41, 59, 0.65);
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-glass);
+      line-height: 1.45;
+    }
+
+    .dict-form {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 8px;
+    }
+    @media (max-width: 520px) {
+      .dict-form {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .dict-input {
+      background: rgba(9, 13, 22, 0.85);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 9px 12px;
+      color: var(--text-main);
+      font-size: 0.88rem;
+      outline: none;
+    }
+    .dict-input:focus {
+      border-color: var(--accent-purple);
+    }
+
+    .btn-add-rule {
+      background: var(--accent-purple);
+      color: #fff;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 9px 14px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-add-rule:hover {
+      background: #7c3aed;
+    }
+
+    .dict-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-height: 140px;
+      max-height: 280px;
+      padding-right: 4px;
+    }
+
+    .dict-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      background: rgba(30, 41, 59, 0.55);
+      border: 1px solid var(--border-glass);
+      border-radius: var(--radius-sm);
+      font-size: 0.86rem;
+    }
+    .dict-item-pair {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .dict-from {
+      color: #fca5a5;
+      text-decoration: line-through;
+      opacity: 0.85;
+    }
+    .dict-to {
+      color: #6ee7b7;
+      font-weight: 600;
+    }
+    .btn-del-rule {
+      background: transparent;
+      border: none;
+      color: #f87171;
+      cursor: pointer;
+      font-size: 0.95rem;
+      padding: 2px 6px;
+    }
+
+    .dict-io-footer {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-glass);
+    }
+    .btn-io {
+      flex: 1;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: rgba(30, 41, 59, 0.8);
+      color: var(--text-main);
+      font-size: 0.83rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-io:hover {
+      background: rgba(51, 65, 85, 0.9);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(90px);
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid var(--accent-green);
+      color: #f8fafc;
+      padding: 10px 20px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+      z-index: 1200;
+    }
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    @media (max-width: 600px) {
+      body { padding: 10px; }
+      header { padding: 12px 14px; }
+      .card { padding: 14px; }
+      .export-actions { width: 100%; }
+      .btn-action { flex: 1; justify-content: center; }
+      textarea#noteEditor { min-height: 220px; font-size: 1rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header>
+      <div class="brand">
+        <div class="brand-icon">🎙️</div>
+        <h1>Голосовой блокнот и диктофон</h1>
+      </div>
+      <div class="header-right">
+        <button type="button" class="btn-dict-open" id="btnOpenDict">
+          🧠 Мой словарь <span class="dict-badge" id="dictCountBadge">0</span>
+        </button>
+        <div class="status-pill" id="statusPill">
+          <span class="status-dot"></span>
+          <span id="statusText">Ожидание</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Alert Banner -->
+    <div class="alert-banner" id="alertBanner"></div>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Left Column: Recorder, Oscilloscope & Whisper File Transcriber -->
+      <section class="card">
+        <!-- Language Switcher -->
+        <div class="lang-switcher" role="group" aria-label="Язык распознавания">
+          <button type="button" class="lang-btn active" data-lang="ru-RU">🇷🇺 Русский</button>
+          <button type="button" class="lang-btn" data-lang="en-US">🇺🇸 English</button>
+        </div>
+
+        <!-- Oscilloscope & Timer -->
+        <div class="visualizer-box">
+          <canvas id="oscilloscope"></canvas>
+          <div class="timer-overlay">
+            <div class="timer-display" id="timerDisplay">00:00</div>
+            <div class="level-meter-wrap" title="Уровень микрофона">
+              <span style="font-size: 0.72rem; color: var(--text-muted);">MIC</span>
+              <div class="level-bar-bg">
+                <div class="level-bar-fill" id="levelBarFill"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Main Recording Controls -->
+        <div class="controls-hub">
+          <button type="button" class="btn-record-main" id="btnMainRecord">
+            <span id="mainBtnIcon" style="font-size: 1.45rem;">●</span>
+            <span id="mainBtnLabel">Запись</span>
+          </button>
+
+          <div class="sub-controls">
+            <button type="button" class="btn-secondary" id="btnPause" disabled>
+              ⏸ Пауза
+            </button>
+            <button type="button" class="btn-secondary btn-stop" id="btnStop" disabled>
+              ⏹ Стоп
+            </button>
+          </div>
+        </div>
+
+        <!-- Punctuation Toggles -->
+        <div class="toggle-group">
+          <div class="toggle-row">
+            <div class="toggle-label">
+              <span>Голосовая пунктуация</span>
+              <small>«точка», «запятая», «вопрос», «абзац»</small>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="voicePunctToggle" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="toggle-row">
+            <div class="toggle-label">
+              <span>Автозапятые перед союзами</span>
+              <small>но, а, что, чтобы, если, когда…</small>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="autoCommaToggle" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Whisper Audio File Transcriber -->
+        <div class="whisper-box" id="whisperDropZone">
+          <div class="whisper-header">
+            <span>🤖 Расшифровка аудиофайла (Whisper)</span>
+            <span style="font-size: 0.72rem; opacity: 0.8;">AI</span>
+          </div>
+          <input type="file" id="audioFileInput" accept="audio/*,video/mp4,video/webm" hidden />
+          <button type="button" class="btn-upload-audio" id="btnUploadAudio">
+            📂 Загрузить MP3 / WAV / OGG / M4A
+          </button>
+          <div class="whisper-progress-wrap" id="whisperProgressWrap">
+            <span id="whisperStatusLabel">Подготовка модели Whisper…</span>
+            <div class="whisper-bar-bg">
+              <div class="whisper-bar-fill" id="whisperBarFill"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recorded Audio Player -->
+        <div class="audio-playback-box" id="audioPlaybackBox">
+          <div class="audio-playback-header">
+            <span>🎧 Записанная аудиодорожка</span>
+            <span id="audioFormatBadge">.webm</span>
+          </div>
+          <audio id="audioPlayer" controls></audio>
+          <button type="button" class="btn-download-audio" id="btnDownloadAudio">
+            ⬇ Скачать аудио
+          </button>
+        </div>
+      </section>
+
+      <!-- Right Column: Streaming Editor & Doubt Review -->
+      <section class="card editor-panel">
+        <!-- Quick Touch Punctuation Toolbar -->
+        <div class="quick-punct-bar" id="quickPunctBar">
+          <button type="button" class="punct-btn" data-insert=".">.</button>
+          <button type="button" class="punct-btn" data-insert=",">,</button>
+          <button type="button" class="punct-btn" data-insert="?">?</button>
+          <button type="button" class="punct-btn" data-insert="!">!</button>
+          <button type="button" class="punct-btn" data-insert=" — ">—</button>
+          <button type="button" class="punct-btn" data-wrap="«»">«»</button>
+          <button type="button" class="punct-btn" data-insert="\n">↵ Новая строка</button>
+          <button type="button" class="punct-btn del-word" id="btnDeleteLastWord">
+            ⌫ Слово
+          </button>
+        </div>
+
+        <!-- Editor & Live Stream -->
+        <div class="editor-wrapper">
+          <div class="interim-bar" id="interimBar">
+            <span class="interim-tag">Поток</span>
+            <span id="interimText">Нажмите «Запись» и начните говорить…</span>
+          </div>
+
+          <!-- Doubtful Words Bar (Click to teach!) -->
+          <div class="review-bar" id="reviewBar">
+            <div class="review-bar-title">
+              <span>🤔 Неуверенные фразы (нажмите, чтобы исправить и обучить словарь):</span>
+              <button type="button" id="btnClearDoubts" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:0.75rem;">Скрыть</button>
+            </div>
+            <div class="review-chips" id="reviewChips"></div>
+          </div>
+
+          <textarea
+            id="noteEditor"
+            placeholder="Здесь появится распознанный текст. Вы можете править его вручную, а также обучать блокнот сленгу и редким словам через кнопку «Мой словарь»..."
+            spellcheck="true"
+          ></textarea>
+        </div>
+
+        <!-- Footer -->
+        <div class="editor-footer">
+          <div class="stats-group">
+            <span>Слов: <strong id="wordCount">0</strong></span>
+            <span>Символов: <strong id="charCount">0</strong></span>
+            <span class="saved-badge" id="savedBadge">✓ Сохранено</span>
+          </div>
+
+          <div class="export-actions">
+            <button type="button" class="btn-action btn-copy" id="btnCopy">
+              📋 Копировать текст
+            </button>
+            <button type="button" class="btn-action btn-txt" id="btnDownloadTxt">
+              💾 Скачать .txt
+            </button>
+            <button type="button" class="btn-action btn-clear" id="btnClear">
+              🗑 Очистить
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal: Dictionary & Training -->
+  <div class="modal-backdrop" id="dictModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🧠 Мой словарь и обучение сленгу</h2>
+        <button type="button" class="btn-close-modal" id="btnCloseDict">✕</button>
+      </div>
+
+      <div class="dict-hint">
+        Добавьте слова или автозамены. Например: если вы говорите <b>«ку»</b>, а браузер пишет <b>«гу»</b> или <b>«к у»</b> — добавьте правило <code>гу</code> → <code>ку</code>. Правила применяются автоматически при диктовке и при расшифровке через Whisper.
+      </div>
+
+      <form class="dict-form" id="dictForm">
+        <input
+          type="text"
+          class="dict-input"
+          id="dictFromInput"
+          placeholder="Как слышит (напр. гу)"
+          required
+        />
+        <input
+          type="text"
+          class="dict-input"
+          id="dictToInput"
+          placeholder="Как писать (напр. ку)"
+          required
+        />
+        <button type="submit" class="btn-add-rule">+ Добавить</button>
+      </form>
+
+      <div class="dict-list" id="dictList"></div>
+
+      <div class="dict-io-footer">
+        <button type="button" class="btn-io" id="btnExportDict">
+          📤 Экспорт словаря (.json)
+        </button>
+        <button type="button" class="btn-io" id="btnImportDict">
+          📥 Импорт словаря (.json)
+        </button>
+        <input type="file" id="dictFileInput" accept=".json,application/json" hidden />
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast">Готово</div>
+  <script>
+    (() => {
+      'use strict';
+
+      // --- DOM Elements ---
+      const statusPill = document.getElementById('statusPill');
+      const statusText = document.getElementById('statusText');
+      const alertBanner = document.getElementById('alertBanner');
+
+      const langButtons = document.querySelectorAll('.lang-btn');
+      const canvas = document.getElementById('oscilloscope');
+      const canvasCtx = canvas.getContext('2d');
+      const timerDisplay = document.getElementById('timerDisplay');
+      const levelBarFill = document.getElementById('levelBarFill');
+
+      const btnMainRecord = document.getElementById('btnMainRecord');
+      const mainBtnIcon = document.getElementById('mainBtnIcon');
+      const mainBtnLabel = document.getElementById('mainBtnLabel');
+      const btnPause = document.getElementById('btnPause');
+      const btnStop = document.getElementById('btnStop');
+
+      const voicePunctToggle = document.getElementById('voicePunctToggle');
+      const autoCommaToggle = document.getElementById('autoCommaToggle');
+
+      const whisperDropZone = document.getElementById('whisperDropZone');
+      const audioFileInput = document.getElementById('audioFileInput');
+      const btnUploadAudio = document.getElementById('btnUploadAudio');
+      const whisperProgressWrap = document.getElementById('whisperProgressWrap');
+      const whisperStatusLabel = document.getElementById('whisperStatusLabel');
+      const whisperBarFill = document.getElementById('whisperBarFill');
+
+      const audioPlaybackBox = document.getElementById('audioPlaybackBox');
+      const audioFormatBadge = document.getElementById('audioFormatBadge');
+      const audioPlayer = document.getElementById('audioPlayer');
+      const btnDownloadAudio = document.getElementById('btnDownloadAudio');
+
+      const quickPunctBar = document.getElementById('quickPunctBar');
+      const interimBar = document.getElementById('interimBar');
+      const interimTextEl = document.getElementById('interimText');
+      const reviewBar = document.getElementById('reviewBar');
+      const reviewChips = document.getElementById('reviewChips');
+      const btnClearDoubts = document.getElementById('btnClearDoubts');
+      const noteEditor = document.getElementById('noteEditor');
+
+      const wordCountEl = document.getElementById('wordCount');
+      const charCountEl = document.getElementById('charCount');
+      const savedBadge = document.getElementById('savedBadge');
+
+      const btnCopy = document.getElementById('btnCopy');
+      const btnDownloadTxt = document.getElementById('btnDownloadTxt');
+      const btnClear = document.getElementById('btnClear');
+      const toastEl = document.getElementById('toast');
+
+      const btnOpenDict = document.getElementById('btnOpenDict');
+      const btnCloseDict = document.getElementById('btnCloseDict');
+      const dictModal = document.getElementById('dictModal');
+      const dictCountBadge = document.getElementById('dictCountBadge');
+      const dictForm = document.getElementById('dictForm');
+      const dictFromInput = document.getElementById('dictFromInput');
+      const dictToInput = document.getElementById('dictToInput');
+      const dictList = document.getElementById('dictList');
+      const btnExportDict = document.getElementById('btnExportDict');
+      const btnImportDict = document.getElementById('btnImportDict');
+      const dictFileInput = document.getElementById('dictFileInput');
+
+      // Remove old inline elements if present
+      const oldInlineBtn = document.getElementById('btnTeachSelection');
+      if (oldInlineBtn) oldInlineBtn.remove();
+      const oldBanner = document.getElementById('teachSelectionBanner');
+      if (oldBanner) oldBanner.remove();
+
+      // --- Floating Overlay Pill inside Editor (ZERO Layout Shift!) ---
+      const editorWrapper = noteEditor.parentNode;
+      if (editorWrapper) {
+        editorWrapper.style.position = 'relative';
+      }
+
+      const teachFloatingPill = document.createElement('div');
+      teachFloatingPill.id = 'teachSelectionBanner';
+      teachFloatingPill.style.cssText = [
+        'position: absolute',
+        'right: 14px',
+        'bottom: 14px',
+        'z-index: 25',
+        'display: flex',
+        'align-items: center',
+        'gap: 8px',
+        'max-width: calc(100% - 28px)',
+        'padding: 7px 12px',
+        'border-radius: 12px',
+        'background: rgba(15, 23, 42, 0.94)',
+        'backdrop-filter: blur(12px)',
+        '-webkit-backdrop-filter: blur(12px)',
+        'border: 1px solid rgba(139, 92, 246, 0.6)',
+        'box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65)',
+        'opacity: 0',
+        'transform: translateY(8px) scale(0.97)',
+        'transition: opacity 0.18s ease, transform 0.18s ease',
+        'pointer-events: none'
+      ].join(';');
+
+      teachFloatingPill.innerHTML = `
+        <span style="font-size:0.9rem;">🧠</span>
+        <strong id="teachSelectedPreview" style="
+          font-size: 0.83rem;
+          color: #e2e8f0;
+          max-width: 170px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        "></strong>
+        <button type="button" id="btnTeachSelection" style="
+          flex-shrink: 0;
+          background: #8b5cf6;
+          color: #fff;
+          border: none;
+          border-radius: 8px;
+          padding: 5px 11px;
+          font-size: 0.8rem;
+          font-weight: 600;
+          cursor: pointer;
+        ">В словарь</button>
+      `;
+
+      if (editorWrapper) {
+        editorWrapper.appendChild(teachFloatingPill);
+      }
+      const btnTeachSelection = document.getElementById('btnTeachSelection');
+      const teachSelectedPreview = document.getElementById('teachSelectedPreview');
+
+      // --- Storage Keys & State ---
+      const STORAGE_KEY_TEXT = 'voice_notepad_text_v2';
+      const STORAGE_KEY_LANG = 'voice_notepad_lang_v2';
+      const STORAGE_KEY_VOICE_PUNCT = 'voice_notepad_vpunct_v2';
+      const STORAGE_KEY_AUTO_COMMA = 'voice_notepad_acomma_v2';
+      const STORAGE_KEY_DICT = 'voice_notepad_custom_dict_v1';
+
+      const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+      let state = 'idle';
+      let currentLang = localStorage.getItem(STORAGE_KEY_LANG) || 'ru-RU';
+      let recognition = null;
+      let shouldKeepRecognizing = false;
+
+      let mediaStream = null;
+      let audioContext = null;
+      let analyser = null;
+      let animationFrameId = null;
+
+      let mediaRecorder = null;
+      let audioChunks = [];
+      let recordedBlobUrl = null;
+      let recordedBlob = null;
+      let recordedExt = 'webm';
+
+      let timerInterval = null;
+      let elapsedSeconds = 0;
+
+      let customDictionary = [];
+      let whisperTranscriber = null;
+      let isWhisperBusy = false;
+      let isPointerSelecting = false;
+
+      // --- Helpers ---
+      function escapeRegExp(str) {
+        return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      }
+
+      function replaceWholeWord(text, phrase, replacement) {
+        const escaped = escapeRegExp(phrase.trim());
+        if (!escaped) return text;
+        const regex = new RegExp(`(^|[^\\p{L}\\p{N}_])(${escaped})(?=$|[^\\p{L}\\p{N}_])`, 'giu');
+        return text.replace(regex, (_, prefix) => prefix + replacement);
+      }
+
+      function escapeHtml(str) {
+        return str.replace(/[&<>"']/g, (m) => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        })[m]);
+      }
+
+      // --- Initialization ---
+      function init() {
+        const savedText = localStorage.getItem(STORAGE_KEY_TEXT);
+        if (savedText) noteEditor.value = savedText;
+
+        const savedVP = localStorage.getItem(STORAGE_KEY_VOICE_PUNCT);
+        if (savedVP !== null) voicePunctToggle.checked = savedVP === 'true';
+
+        const savedAC = localStorage.getItem(STORAGE_KEY_AUTO_COMMA);
+        if (savedAC !== null) autoCommaToggle.checked = savedAC === 'true';
+
+        loadDictionary();
+        setLanguageUI(currentLang);
+        updateStats();
+        resizeCanvas();
+        drawIdleWave();
+
+        if (!SpeechRecognitionAPI) {
+          showAlert(
+            '⚠️ Ваш браузер не поддерживает живое распознавание Web Speech API (используйте Chrome, Edge или Safari по HTTPS). Запись аудио и Whisper-расшифровка файлов работают!'
+          );
+        }
+      }
+
+      function showAlert(msg) {
+        alertBanner.textContent = msg;
+        alertBanner.classList.add('visible');
+      }
+
+      function hideAlert() {
+        alertBanner.classList.remove('visible');
+      }
+
+      function setStatus(type, text) {
+        statusPill.className = 'status-pill ' + type;
+        statusText.textContent = text;
+      }
+
+      let toastTimeout = null;
+      function showToast(message) {
+        toastEl.textContent = message;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => toastEl.classList.remove('show'), 2700);
+      }
+
+      // --- Custom Dictionary & Training ---
+      function loadDictionary() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY_DICT);
+          customDictionary = raw ? JSON.parse(raw) : [];
+          if (!Array.isArray(customDictionary)) customDictionary = [];
+        } catch (_) {
+          customDictionary = [];
+        }
+        renderDictionary();
+      }
+
+      function saveDictionary() {
+        localStorage.setItem(STORAGE_KEY_DICT, JSON.stringify(customDictionary));
+        renderDictionary();
+      }
+
+      function addDictionaryRule(fromWord, toWord) {
+        const cleanFrom = fromWord.trim();
+        const cleanTo = toWord.trim();
+        if (!cleanFrom || !cleanTo) return;
+
+        const existingIdx = customDictionary.findIndex(
+          (item) => item.from.toLowerCase() === cleanFrom.toLowerCase()
+        );
+        if (existingIdx >= 0) {
+          customDictionary[existingIdx].to = cleanTo;
+        } else {
+          customDictionary.unshift({ from: cleanFrom, to: cleanTo });
+        }
+        saveDictionary();
+      }
+
+      function renderDictionary() {
+        dictCountBadge.textContent = customDictionary.length;
+        dictList.innerHTML = '';
+
+        if (customDictionary.length === 0) {
+          dictList.innerHTML = '<div style="color:var(--text-dim);font-size:0.84rem;text-align:center;padding:20px;">Словарь пока пуст. Добавьте первое слово или выделите его прямо в тексте!</div>';
+          return;
+        }
+
+        customDictionary.forEach((rule, index) => {
+          const row = document.createElement('div');
+          row.className = 'dict-item';
+          row.innerHTML = `
+            <div class="dict-item-pair">
+              <span class="dict-from">${escapeHtml(rule.from)}</span>
+              <span>→</span>
+              <span class="dict-to">${escapeHtml(rule.to)}</span>
+            </div>
+            <button type="button" class="btn-del-rule" title="Удалить правило" data-idx="${index}">✕</button>
+          `;
+          dictList.appendChild(row);
+        });
+      }
+
+      dictList.addEventListener('click', (e) => {
+        const btn = e.target.closest('.btn-del-rule');
+        if (!btn) return;
+        customDictionary.splice(Number(btn.dataset.idx), 1);
+        saveDictionary();
+        showToast('Правило удалено');
+      });
+
+      dictForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        addDictionaryRule(dictFromInput.value, dictToInput.value);
+        dictFromInput.value = '';
+        dictToInput.value = '';
+        dictFromInput.focus();
+        showToast('🧠 Слово добавлено в словарь обучения');
+      });
+
+      btnOpenDict.addEventListener('click', () => dictModal.classList.add('open'));
+      btnCloseDict.addEventListener('click', () => dictModal.classList.remove('open'));
+      dictModal.addEventListener('click', (e) => {
+        if (e.target === dictModal) dictModal.classList.remove('open');
+      });
+
+      btnExportDict.addEventListener('click', () => {
+        if (customDictionary.length === 0) {
+          showToast('Словарь пуст — нечего экспортировать');
+          return;
+        }
+        const payload = JSON.stringify({ version: 1, dictionary: customDictionary }, null, 2);
+        const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `voice-dictionary_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('📤 Словарь экспортирован в .json');
+      });
+
+      btnImportDict.addEventListener('click', () => dictFileInput.click());
+
+      dictFileInput.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          const list = Array.isArray(parsed) ? parsed : parsed.dictionary;
+          if (!Array.isArray(list)) throw new Error('Неверный формат');
+
+          let added = 0;
+          for (const item of list) {
+            if (item && typeof item.from === 'string' && typeof item.to === 'string') {
+              addDictionaryRule(item.from, item.to);
+              added++;
+            }
+          }
+          showToast(`📥 Импортировано правил: ${added}`);
+        } catch (_) {
+          showToast('Ошибка импорта: некорректный JSON-файл');
+        } finally {
+          dictFileInput.value = '';
+        }
+      });
+
+      // --- Teach Dictionary by Selecting Text (Floating Overlay, Zero Shift) ---
+      function hideSelectionTeachBanner() {
+        teachFloatingPill.style.opacity = '0';
+        teachFloatingPill.style.transform = 'translateY(8px) scale(0.97)';
+        teachFloatingPill.style.pointerEvents = 'none';
+      }
+
+      function updateSelectionTeachButton() {
+        if (isPointerSelecting) return;
+
+        const start = noteEditor.selectionStart;
+        const end = noteEditor.selectionEnd;
+        const selected = noteEditor.value.slice(start, end).trim();
+
+        if (selected.length > 0 && selected.length <= 60 && !selected.includes('\n')) {
+          teachSelectedPreview.textContent = `«${selected}»`;
+          teachFloatingPill.style.opacity = '1';
+          teachFloatingPill.style.transform = 'translateY(0) scale(1)';
+          teachFloatingPill.style.pointerEvents = 'auto';
+        } else {
+          hideSelectionTeachBanner();
+        }
+      }
+
+      noteEditor.addEventListener('mousedown', () => {
+        isPointerSelecting = true;
+      });
+      noteEditor.addEventListener('touchstart', () => {
+        isPointerSelecting = true;
+      }, { passive: true });
+
+      window.addEventListener('mouseup', () => {
+        if (isPointerSelecting) {
+          isPointerSelecting = false;
+          setTimeout(updateSelectionTeachButton, 10);
+        }
+      });
+      window.addEventListener('touchend', () => {
+        if (isPointerSelecting) {
+          isPointerSelecting = false;
+          setTimeout(updateSelectionTeachButton, 40);
+        }
+      });
+
+      noteEditor.addEventListener('keyup', updateSelectionTeachButton);
+      document.addEventListener('selectionchange', () => {
+        if (!isPointerSelecting && document.activeElement === noteEditor) {
+          updateSelectionTeachButton();
+        }
+      });
+
+      // Prevent button click from clearing textarea selection before prompt opens
+      btnTeachSelection.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+      });
+
+      btnTeachSelection.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const start = noteEditor.selectionStart;
+        const end = noteEditor.selectionEnd;
+        const selectedRaw = noteEditor.value.slice(start, end);
+        const cleanSelected = selectedRaw.trim();
+
+        if (!cleanSelected) return;
+
+        const corrected = prompt(
+          `Обучение словаря.\nВыделено: «${cleanSelected}»\n\nВведите правильное написание (заменится в тексте и запомнится на будущее):`,
+          cleanSelected
+        );
+
+        if (corrected && corrected.trim()) {
+          const finalWord = corrected.trim();
+          const leadingSpace = selectedRaw.match(/^\s*/)[0];
+          const trailingSpace = selectedRaw.match(/\s*$/)[0];
+
+          const before = noteEditor.value.slice(0, start);
+          const after = noteEditor.value.slice(end);
+          const replacedSegment = leadingSpace + finalWord + trailingSpace;
+
+          noteEditor.value = before + replacedSegment + after;
+
+          if (cleanSelected.toLowerCase() !== finalWord.toLowerCase()) {
+            noteEditor.value = replaceWholeWord(noteEditor.value, cleanSelected, finalWord);
+            addDictionaryRule(cleanSelected, finalWord);
+            showToast(`🧠 Запомнил: «${cleanSelected}» → «${finalWord}»`);
+          } else {
+            addDictionaryRule(cleanSelected, finalWord);
+            showToast(`🧠 Слово «${finalWord}» сохранено в словарь`);
+          }
+
+          handleTextChange();
+          hideSelectionTeachBanner();
+        }
+      });
+
+      // --- Doubtful Words Review ---
+      function addDoubtfulPhrase(phrase, confidence) {
+        const clean = phrase.trim();
+        if (!clean) return;
+
+        reviewBar.classList.add('visible');
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'doubt-chip';
+        const pct = Math.round(confidence * 100);
+        chip.innerHTML = `<span>${escapeHtml(clean)}</span> <small style="opacity:0.75;">(${pct}%)</small> ✎`;
+        chip.title = 'Нажмите, чтобы исправить и обучить словарь';
+
+        chip.addEventListener('click', () => {
+          const corrected = prompt(
+            `Блокнот не уверен в фразе: «${clean}».\nВведите правильный вариант (он заменится в тексте и сохранится в словарь):`,
+            clean
+          );
+          if (corrected && corrected.trim() && corrected.trim() !== clean) {
+            const finalWord = corrected.trim();
+            noteEditor.value = replaceWholeWord(noteEditor.value, clean, finalWord);
+            handleTextChange();
+            addDictionaryRule(clean, finalWord);
+            showToast(`🧠 Запомнил: «${clean}» → «${finalWord}»`);
+          }
+          chip.remove();
+          if (reviewChips.children.length === 0) {
+            reviewBar.classList.remove('visible');
+          }
+        });
+
+        reviewChips.appendChild(chip);
+        while (reviewChips.children.length > 8) {
+          reviewChips.removeChild(reviewChips.firstChild);
+        }
+      }
+
+      btnClearDoubts.addEventListener('click', () => {
+        reviewChips.innerHTML = '';
+        reviewBar.classList.remove('visible');
+      });
+
+      // --- Text Processing (Dictionary + Punctuation + Auto-Commas) ---
+      function processRecognizedText(rawText) {
+        let text = rawText;
+
+        const sortedDict = [...customDictionary].sort((a, b) => b.from.length - a.from.length);
+        for (const rule of sortedDict) {
+          text = replaceWholeWord(text, rule.from, rule.to);
+        }
+
+        if (voicePunctToggle.checked) {
+          if (currentLang === 'ru-RU') {
+            const ruRules = [
+              ['новая строка', '\n'],
+              ['новый абзац', '\n'],
+              ['абзац', '\n'],
+              ['перенос строки', '\n'],
+              ['вопросительный знак', '?'],
+              ['знак вопроса', '?'],
+              ['восклицательный знак', '!'],
+              ['многоточие', '...'],
+              ['три точки', '...'],
+              ['точка с запятой', ';'],
+              ['двоеточие', ':'],
+              ['запятая', ','],
+              ['точка', '.'],
+              ['тире', ' — '],
+              ['открыть скобку', ' ('],
+              ['закрыть скобку', ') '],
+              ['открыть кавычки', ' «'],
+              ['закрыть кавычки', '» ']
+            ];
+            for (const [cmd, mark] of ruRules) {
+              text = replaceWholeWord(text, cmd, mark);
+            }
+          } else {
+            const enRules = [
+              ['new line', '\n'],
+              ['new paragraph', '\n'],
+              ['question mark', '?'],
+              ['exclamation mark', '!'],
+              ['exclamation point', '!'],
+              ['ellipsis', '...'],
+              ['semicolon', ';'],
+              ['colon', ':'],
+              ['comma', ','],
+              ['period', '.'],
+              ['full stop', '.'],
+              ['dash', ' — ']
+            ];
+            for (const [cmd, mark] of enRules) {
+              text = replaceWholeWord(text, cmd, mark);
+            }
+          }
+        }
+
+        if (autoCommaToggle.checked && currentLang === 'ru-RU') {
+          const conjunctions = [
+            'потому что', 'так как', 'несмотря на то что', 'для того чтобы',
+            'но', 'а', 'однако', 'зато', 'что', 'чтобы', 'если', 'когда',
+            'хотя', 'пока', 'который', 'которая', 'которое', 'которые'
+          ];
+          const conjPattern = conjunctions.map(escapeRegExp).join('|');
+          const autoCommaRegex = new RegExp(
+            `([\\p{L}\\p{N}»)])\\s+(${conjPattern})(?=$|[^\\p{L}\\p{N}_])`,
+            'giu'
+          );
+          text = text.replace(autoCommaRegex, '$1, $2');
+        }
+
+        text = text.replace(/\s+([.,!?;:])/g, '$1');
+        text = text.replace(/\n\s+/g, '\n');
+        return text;
+      }
+
+      function insertTranscriptAtCursor(rawTranscript, confidence = 1.0) {
+        let processed = processRecognizedText(rawTranscript).trim();
+        if (!processed) return;
+
+        const wasInDict = customDictionary.some(
+          (r) => rawTranscript.toLowerCase().includes(r.from.toLowerCase())
+        );
+        if (confidence > 0 && confidence < 0.80 && !wasInDict) {
+          addDoubtfulPhrase(processed, confidence);
+        }
+
+        const start = noteEditor.selectionStart ?? noteEditor.value.length;
+        const end = noteEditor.selectionEnd ?? noteEditor.value.length;
+        const fullText = noteEditor.value;
+
+        const before = fullText.slice(0, start);
+        const after = fullText.slice(end);
+
+        const trimmedBefore = before.replace(/[ \t]+$/, '');
+        const isStartOfSentence =
+          trimmedBefore.length === 0 || /[.!?…\n]$/.test(trimmedBefore);
+
+        if (isStartOfSentence) {
+          processed = processed.replace(/^([«"(\s]*)([a-zа-яё])/i, (_, prefix, firstChar) => {
+            return prefix + firstChar.toUpperCase();
+          });
+        }
+
+        const startsWithPunct = /^[.,!?;:)\n»]/.test(processed);
+        const needsLeadingSpace =
+          before.length > 0 && !/[\s\n(«"]$/.test(before) && !startsWithPunct;
+
+        const needsTrailingSpace =
+          after.length > 0 && !/^[\s\n.,!?;:)»"]/.test(after) && !processed.endsWith('\n');
+
+        const finalChunk =
+          (needsLeadingSpace ? ' ' : '') + processed + (needsTrailingSpace ? ' ' : '');
+
+        noteEditor.value = before + finalChunk + after;
+
+        const newCursorPos = before.length + finalChunk.length;
+        noteEditor.selectionStart = newCursorPos;
+        noteEditor.selectionEnd = newCursorPos;
+
+        if (after.length === 0) {
+          noteEditor.scrollTop = noteEditor.scrollHeight;
+        }
+
+        handleTextChange();
+      }
+
+      // --- Whisper AI Audio File Transcription ---
+      async function decodeAudioFileTo16kHzMono(file) {
+        const arrayBuffer = await file.arrayBuffer();
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const tempCtx = new AudioCtx({ sampleRate: 16000 });
+        const decoded = await tempCtx.decodeAudioData(arrayBuffer);
+        await tempCtx.close();
+
+        const length = decoded.length;
+        const mono = new Float32Array(length);
+        const numChannels = decoded.numberOfChannels;
+        for (let ch = 0; ch < numChannels; ch++) {
+          const channelData = decoded.getChannelData(ch);
+          for (let i = 0; i < length; i++) {
+            mono[i] += channelData[i] / numChannels;
+          }
+        }
+        return mono;
+      }
+
+      async function transcribeAudioFileWithWhisper(file) {
+        if (isWhisperBusy) {
+          showToast('Дождитесь завершения текущей расшифровки');
+          return;
+        }
+        isWhisperBusy = true;
+        btnUploadAudio.disabled = true;
+        whisperProgressWrap.classList.add('visible');
+        whisperBarFill.style.width = '5%';
+        whisperStatusLabel.textContent = 'Подключение движка Whisper…';
+        setStatus('processing', 'Нейросеть Whisper…');
+
+        try {
+          if (!whisperTranscriber) {
+            const { pipeline, env } = await import('https://jsdelivr.net');
+            env.allowLocalModels = false;
+            env.useBrowserCache = true;
+
+            whisperStatusLabel.textContent = 'Загрузка модели Whisper (~45 МБ один раз)…';
+            whisperTranscriber = await pipeline(
+              'automatic-speech-recognition',
+              'Xenova/whisper-tiny',
+              {
+                progress_callback: (prog) => {
+                  if (prog.status === 'progress' && prog.total) {
+                    const pct = Math.round((prog.loaded / prog.total) * 100);
+                    whisperBarFill.style.width = `${Math.max(5, pct)}%`;
+                    whisperStatusLabel.textContent = `Загрузка нейросети Whisper: ${pct}%`;
+                  } else if (prog.status === 'ready') {
+                    whisperBarFill.style.width = '100%';
+                    whisperStatusLabel.textContent = 'Модель готова, расшифровываю аудио…';
+                  }
+                }
+              }
+            );
+          }
+
+          whisperStatusLabel.textContent = `Декодирование файла «${file.name}»…`;
+          const audioData = await decodeAudioFileTo16kHzMono(file);
+
+          whisperStatusLabel.textContent = 'Идёт распознавание речи…';
+          const whisperLang = currentLang === 'ru-RU' ? 'russian' : 'english';
+
+          const result = await whisperTranscriber(audioData, {
+            language: whisperLang,
+            task: 'transcribe',
+            chunk_length_s: 30,
+            stride_length_s: 5
+          });
+
+          const rawText = result?.text || '';
+          if (rawText.trim()) {
+            insertTranscriptAtCursor(rawText, 1.0);
+            showToast('✅ Аудиофайл успешно расшифрован!');
+          } else {
+            showToast('Речь в аудиофайле не обнаружена');
+          }
+        } catch (err) {
+          console.error('Whisper error:', err);
+          showAlert('⚠️ Ошибка при расшифровке файла через Whisper: ' + (err.message || err));
+        } finally {
+          isWhisperBusy = false;
+          btnUploadAudio.disabled = false;
+          whisperProgressWrap.classList.remove('visible');
+          whisperBarFill.style.width = '0%';
+          if (state === 'idle') setStatus('', 'Ожидание');
+        }
+      }
+
+      btnUploadAudio.addEventListener('click', () => audioFileInput.click());
+
+      audioFileInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) transcribeAudioFileWithWhisper(file);
+        audioFileInput.value = '';
+      });
+
+      whisperDropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        whisperDropZone.classList.add('dragover');
+      });
+      whisperDropZone.addEventListener('dragleave', () => {
+        whisperDropZone.classList.remove('dragover');
+      });
+      whisperDropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        whisperDropZone.classList.remove('dragover');
+        const file = e.dataTransfer?.files?.[0];
+        if (file) transcribeAudioFileWithWhisper(file);
+      });
+
+      // --- Language & Toggles ---
+      function setLanguageUI(lang) {
+        currentLang = lang;
+        localStorage.setItem(STORAGE_KEY_LANG, lang);
+        langButtons.forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.lang === lang);
+        });
+      }
+
+      langButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const newLang = btn.dataset.lang;
+          if (newLang === currentLang) return;
+          setLanguageUI(newLang);
+
+          if (state === 'recording' && recognition) {
+            recognition.lang = newLang;
+            try { recognition.stop(); } catch (_) {}
+          }
+          showToast(`Язык: ${newLang === 'ru-RU' ? 'Русский' : 'English'}`);
+        });
+      });
+
+      voicePunctToggle.addEventListener('change', () => {
+        localStorage.setItem(STORAGE_KEY_VOICE_PUNCT, voicePunctToggle.checked);
+      });
+      autoCommaToggle.addEventListener('change', () => {
+        localStorage.setItem(STORAGE_KEY_AUTO_COMMA, autoCommaToggle.checked);
+      });
+
+      // --- Timer ---
+      function formatTime(sec) {
+        const m = String(Math.floor(sec / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        return `${m}:${s}`;
+      }
+
+      function startTimer() {
+        clearInterval(timerInterval);
+        timerInterval = setInterval(() => {
+          elapsedSeconds += 1;
+          timerDisplay.textContent = formatTime(elapsedSeconds);
+        }, 1000);
+      }
+      function pauseTimer() { clearInterval(timerInterval); }
+      function resetTimer() {
+        clearInterval(timerInterval);
+        elapsedSeconds = 0;
+        timerDisplay.textContent = '00:00';
+      }
+
+      // --- Oscilloscope ---
+      function resizeCanvas() {
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        canvasCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      window.addEventListener('resize', () => {
+        resizeCanvas();
+        if (state !== 'recording') drawIdleWave();
+      });
+
+      function drawIdleWave() {
+        const rect = canvas.getBoundingClientRect();
+        const w = rect.width;
+        const h = rect.height;
+        canvasCtx.clearRect(0, 0, w, h);
+
+        canvasCtx.lineWidth = 2;
+        canvasCtx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+        canvasCtx.beginPath();
+        canvasCtx.moveTo(0, h / 2 + 12);
+        canvasCtx.lineTo(w, h / 2 + 12);
+        canvasCtx.stroke();
+        levelBarFill.style.width = '0%';
+      }
+
+      function setupAudioAnalyser(stream) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        audioContext = new AudioCtx();
+        const source = audioContext.createMediaStreamSource(stream);
+        analyser = audioContext.createAnalyser();
+        analyser.fftSize = 1024;
+        analyser.smoothingTimeConstant = 0.82;
+        source.connect(analyser);
+
+        const bufferLength = analyser.frequencyBinCount;
+        const dataArray = new Uint8Array(bufferLength);
+
+        function renderWave() {
+          animationFrameId = requestAnimationFrame(renderWave);
+          const rect = canvas.getBoundingClientRect();
+          const w = rect.width;
+          const h = rect.height;
+          canvasCtx.clearRect(0, 0, w, h);
+
+          if (state !== 'recording') {
+            drawIdleWave();
+            return;
+          }
+
+          analyser.getByteTimeDomainData(dataArray);
+
+          let sumSquares = 0;
+          for (let i = 0; i < bufferLength; i++) {
+            const norm = (dataArray[i] - 128) / 128;
+            sumSquares += norm * norm;
+          }
+          const rms = Math.sqrt(sumSquares / bufferLength);
+          levelBarFill.style.width = `${Math.min(100, Math.round(rms * 380))}%`;
+
+          const gradient = canvasCtx.createLinearGradient(0, 0, w, 0);
+          gradient.addColorStop(0, '#3b82f6');
+          gradient.addColorStop(0.5, '#ef4444');
+          gradient.addColorStop(1, '#10b981');
+
+          canvasCtx.lineWidth = 2.5;
+          canvasCtx.strokeStyle = gradient;
+          canvasCtx.beginPath();
+
+          const sliceWidth = w / bufferLength;
+          let x = 0;
+          const centerY = h / 2 + 12;
+
+          for (let i = 0; i < bufferLength; i++) {
+            const v = dataArray[i] / 128.0;
+            const y = centerY + (v - 1) * (h * 0.42);
+            if (i === 0) canvasCtx.moveTo(x, y);
+            else canvasCtx.lineTo(x, y);
+            x += sliceWidth;
+          }
+
+          canvasCtx.lineTo(w, centerY);
+          canvasCtx.stroke();
+        }
+
+        renderWave();
+      }
+
+      // --- MediaRecorder ---
+      function setupMediaRecorder(stream) {
+        audioChunks = [];
+        const mimeCandidates = [
+          { mime: 'audio/webm;codecs=opus', ext: 'webm' },
+          { mime: 'audio/webm', ext: 'webm' },
+          { mime: 'audio/ogg;codecs=opus', ext: 'ogg' },
+          { mime: 'audio/ogg', ext: 'ogg' },
+          { mime: 'audio/mp4', ext: 'mp4' }
+        ];
+
+        let selectedOption = null;
+        if (window.MediaRecorder && typeof MediaRecorder.isTypeSupported === 'function') {
+          selectedOption = mimeCandidates.find((c) => MediaRecorder.isTypeSupported(c.mime)) || null;
+        }
+
+        try {
+          mediaRecorder = selectedOption
+            ? new MediaRecorder(stream, { mimeType: selectedOption.mime })
+            : new MediaRecorder(stream);
+          recordedExt = selectedOption ? selectedOption.ext : 'webm';
+        } catch (_) {
+          mediaRecorder = new MediaRecorder(stream);
+          recordedExt = 'webm';
+        }
+
+        mediaRecorder.ondataavailable = (event) => {
+          if (event.data && event.data.size > 0) audioChunks.push(event.data);
+        };
+
+        mediaRecorder.onstop = () => {
+          if (audioChunks.length === 0) return;
+          const blobType = mediaRecorder.mimeType || `audio/${recordedExt}`;
+          recordedBlob = new Blob(audioChunks, { type: blobType });
+
+          if (recordedBlobUrl) URL.revokeObjectURL(recordedBlobUrl);
+          recordedBlobUrl = URL.createObjectURL(recordedBlob);
+
+          audioPlayer.src = recordedBlobUrl;
+          audioFormatBadge.textContent = `.${recordedExt}`;
+          audioPlaybackBox.classList.add('visible');
+        };
+
+        mediaRecorder.start(250);
+      }
+
+      // --- SpeechRecognition ---
+      function initSpeechRecognition() {
+        if (!SpeechRecognitionAPI) return null;
+
+        const rec = new SpeechRecognitionAPI();
+        rec.lang = currentLang;
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.maxAlternatives = 3;
+
+        rec.onstart = () => {
+          interimBar.classList.add('active');
+          interimTextEl.textContent = 'Слушаю…';
+        };
+
+        rec.onresult = (event) => {
+          let interimTranscript = '';
+
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const res = event.results[i];
+            const bestAlt = res[0];
+            if (res.isFinal) {
+              insertTranscriptAtCursor(bestAlt.transcript, bestAlt.confidence ?? 1.0);
+            } else {
+              interimTranscript += bestAlt.transcript;
+            }
+          }
+
+          interimTextEl.textContent = interimTranscript || 'Слушаю…';
+        };
+
+        rec.onerror = (event) => {
+          if (event.error === 'no-speech' || event.error === 'aborted') return;
+          if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+            shouldKeepRecognizing = false;
+            setStatus('error', 'Нет доступа к микрофону');
+            showAlert('🚫 Доступ к микрофону запрещён. Разрешите доступ в настройках браузера (HTTPS).');
+            stopAllRecording();
+          }
+        };
+
+        rec.onend = () => {
+          if (shouldKeepRecognizing && state === 'recording') {
+            try {
+              rec.lang = currentLang;
+              rec.start();
+            } catch (_) {
+              setTimeout(() => {
+                if (shouldKeepRecognizing && state === 'recording') {
+                  try { rec.start(); } catch (__) {}
+                }
+              }, 250);
+            }
+          } else {
+            interimBar.classList.remove('active');
+            interimTextEl.textContent = state === 'paused' ? 'Запись на паузе…' : 'Ожидание диктовки…';
+          }
+        };
+
+        return rec;
+      }
+
+      // --- Recording Controls ---
+      async function startRecording() {
+        try {
+          hideAlert();
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+          });
+
+          audioPlaybackBox.classList.remove('visible');
+          setupAudioAnalyser(mediaStream);
+          setupMediaRecorder(mediaStream);
+
+          shouldKeepRecognizing = true;
+          recognition = initSpeechRecognition();
+          if (recognition) {
+            try { recognition.start(); } catch (_) {}
+          }
+
+          state = 'recording';
+          resetTimer();
+          startTimer();
+          updateControlsUI();
+          setStatus('recording', 'Идёт запись');
+        } catch (_) {
+          setStatus('error', 'Ошибка микрофона');
+          showAlert('🚫 Не удалось получить доступ к микрофону. Проверьте разрешения и HTTPS.');
+        }
+      }
+
+      function pauseRecording() {
+        if (state !== 'recording') return;
+        state = 'paused';
+        shouldKeepRecognizing = false;
+
+        if (recognition) { try { recognition.stop(); } catch (_) {} }
+        if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.pause();
+        if (audioContext && audioContext.state === 'running') audioContext.suspend();
+
+        pauseTimer();
+        drawIdleWave();
+        updateControlsUI();
+        setStatus('paused', 'Пауза');
+      }
+
+      function resumeRecording() {
+        if (state !== 'paused') return;
+        state = 'recording';
+        shouldKeepRecognizing = true;
+
+        if (audioContext && audioContext.state === 'suspended') audioContext.resume();
+        if (mediaRecorder && mediaRecorder.state === 'paused') mediaRecorder.resume();
+        if (recognition) {
+          try {
+            recognition.lang = currentLang;
+            recognition.start();
+          } catch (_) {}
+        }
+
+        startTimer();
+        updateControlsUI();
+        setStatus('recording', 'Идёт запись');
+      }
+
+      function stopAllRecording() {
+        state = 'idle';
+        shouldKeepRecognizing = false;
+
+        if (recognition) {
+          try { recognition.stop(); } catch (_) {}
+          recognition = null;
+        }
+        if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+          try { mediaRecorder.stop(); } catch (_) {}
+        }
+        if (animationFrameId) {
+          cancelAnimationFrame(animationFrameId);
+          animationFrameId = null;
+        }
+        if (audioContext) {
+          audioContext.close().catch(() => {});
+          audioContext = null;
+        }
+        if (mediaStream) {
+          mediaStream.getTracks().forEach((track) => track.stop());
+          mediaStream = null;
+        }
+
+        pauseTimer();
+        drawIdleWave();
+        interimBar.classList.remove('active');
+        interimTextEl.textContent = 'Нажмите «Запись» и начните говорить…';
+
+        updateControlsUI();
+        setStatus('', 'Ожидание');
+      }
+
+      function updateControlsUI() {
+        if (state === 'idle') {
+          btnMainRecord.classList.remove('is-recording', 'is-paused');
+          mainBtnIcon.textContent = '●';
+          mainBtnLabel.textContent = 'Запись';
+          btnPause.disabled = true;
+          btnPause.innerHTML = '⏸ Пауза';
+          btnStop.disabled = true;
+        } else if (state === 'recording') {
+          btnMainRecord.classList.add('is-recording');
+          btnMainRecord.classList.remove('is-paused');
+          mainBtnIcon.textContent = '⏸';
+          mainBtnLabel.textContent = 'Пауза';
+          btnPause.disabled = false;
+          btnPause.innerHTML = '⏸ Пауза';
+          btnStop.disabled = false;
+        } else if (state === 'paused') {
+          btnMainRecord.classList.remove('is-recording');
+          btnMainRecord.classList.add('is-paused');
+          mainBtnIcon.textContent = '▶';
+          mainBtnLabel.textContent = 'Продолжить';
+          btnPause.disabled = false;
+          btnPause.innerHTML = '▶ Продолжить';
+          btnStop.disabled = false;
+        }
+      }
+
+      btnMainRecord.addEventListener('click', () => {
+        if (state === 'idle') startRecording();
+        else if (state === 'recording') pauseRecording();
+        else if (state === 'paused') resumeRecording();
+      });
+
+      btnPause.addEventListener('click', () => {
+        if (state === 'recording') pauseRecording();
+        else if (state === 'paused') resumeRecording();
+      });
+
+      btnStop.addEventListener('click', () => {
+        stopAllRecording();
+        showToast('Запись завершена');
+      });
+
+      // --- Quick Punctuation Toolbar ---
+      quickPunctBar.addEventListener('click', (e) => {
+        const btn = e.target.closest('.punct-btn');
+        if (!btn) return;
+
+        if (btn.id === 'btnDeleteLastWord') {
+          deleteLastWordAtCursor();
+          return;
+        }
+
+        const start = noteEditor.selectionStart;
+        const end = noteEditor.selectionEnd;
+        const val = noteEditor.value;
+
+        if (btn.dataset.wrap) {
+          const [openChar, closeChar] = btn.dataset.wrap.split('');
+          const selected = val.slice(start, end);
+          const replacement = `${openChar}${selected}${closeChar}`;
+          noteEditor.value = val.slice(0, start) + replacement + val.slice(end);
+          const cursor = selected ? start + replacement.length : start + 1;
+          noteEditor.focus();
+          noteEditor.setSelectionRange(cursor, cursor);
+        } else if (btn.dataset.insert !== undefined) {
+          const rawInsert = btn.dataset.insert === '\\n' ? '\n' : btn.dataset.insert;
+          let before = val.slice(0, start);
+          const after = val.slice(end);
+
+          if (/^[.,?!]$/.test(rawInsert)) before = before.replace(/[ \t]+$/, '');
+          const addTrailingSpace = /^[.,?!]$/.test(rawInsert) && (after.length === 0 || !/^[\s\n]/.test(after));
+          const toInsert = rawInsert + (addTrailingSpace ? ' ' : '');
+
+          noteEditor.value = before + toInsert + after;
+          const cursor = before.length + toInsert.length;
+          noteEditor.focus();
+          noteEditor.setSelectionRange(cursor, cursor);
+        }
+
+        handleTextChange();
+      });
+
+      function deleteLastWordAtCursor() {
+        const start = noteEditor.selectionStart;
+        const end = noteEditor.selectionEnd;
+        const val = noteEditor.value;
+
+        if (start !== end) {
+          noteEditor.value = val.slice(0, start) + val.slice(end);
+          noteEditor.focus();
+          noteEditor.setSelectionRange(start, start);
+        } else {
+          const before = val.slice(0, start);
+          const after = val.slice(start);
+          const updatedBefore = before.replace(/(\S+\s*|\s+)$/, '');
+          noteEditor.value = updatedBefore + after;
+          noteEditor.focus();
+          noteEditor.setSelectionRange(updatedBefore.length, updatedBefore.length);
+        }
+
+        handleTextChange();
+      }
+
+      // --- Stats & Autosave ---
+      function updateStats() {
+        const text = noteEditor.value;
+        charCountEl.textContent = text.length;
+        const words = text.trim().match(/[\p{L}\p{N}_'-]+/gu);
+        wordCountEl.textContent = words ? words.length : 0;
+      }
+
+      function handleTextChange() {
+        updateStats();
+        localStorage.setItem(STORAGE_KEY_TEXT, noteEditor.value);
+        savedBadge.style.opacity = '1';
+      }
+
+      noteEditor.addEventListener('input', handleTextChange);
+
+      // --- Export Text & Audio ---
+      function getTimestampFilename(ext) {
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        const dateStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+        const timeStr = `${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+        return `voice-note_${dateStr}_${timeStr}.${ext}`;
+      }
+
+      btnCopy.addEventListener('click', async () => {
+        const text = noteEditor.value;
+        if (!text.trim()) {
+          showToast('Нет текста для копирования');
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast('📋 Текст скопирован в буфер обмена');
+        } catch (_) {
+          noteEditor.select();
+          document.execCommand('copy');
+          showToast('📋 Текст скопирован');
+        }
+      });
+
+      btnDownloadTxt.addEventListener('click', () => {
+        const text = noteEditor.value;
+        if (!text.trim()) {
+          showToast('Блокнот пуст');
+          return;
+        }
+        const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = getTimestampFilename('txt');
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('💾 Текстовый файл сохранён');
+      });
+
+      btnDownloadAudio.addEventListener('click', () => {
+        if (!recordedBlob || !recordedBlobUrl) return;
+        const a = document.createElement('a');
+        a.href = recordedBlobUrl;
+        a.download = getTimestampFilename(recordedExt);
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        showToast('🎧 Аудиофайл сохранён');
+      });
+
+      btnClear.addEventListener('click', () => {
+        if (!noteEditor.value.trim()) {
+          showToast('Блокнот уже пуст');
+          return;
+        }
+        if (confirm('Очистить весь текст в блокноте? Это действие нельзя отменить.')) {
+          noteEditor.value = '';
+          handleTextChange();
+          hideSelectionTeachBanner();
+          showToast('🗑 Блокнот очищен');
+        }
+      });
+
+      window.addEventListener('beforeunload', () => {
+        if (mediaStream) mediaStream.getTracks().forEach((t) => t.stop());
+      });
+
+      init();
+    })();
+  </script>
+</body>
+</html>
